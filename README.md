@@ -74,6 +74,8 @@ With your own sending account, you pay your provider for the emails you send: 10
 
 [![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fmarclou%2Fmailcheap&project-name=mailcheap&repository-name=mailcheap&env=MONGODB_URI,BETTER_AUTH_SECRET,SUPPRESSION_HASH_KEY,ADMIN_EMAILS,EMAIL_FROM&envDescription=Database%2C%20a%20signing%20secret%20and%20a%20hash%20key%20%2832%2B%20characters%20each%3A%20openssl%20rand%20-base64%2048%29%2C%20your%20email%20to%20sign%20in%20with%2C%20and%20the%20from%20address%20of%20sign-in%20codes.%20Add%20RESEND_API_KEY%2C%20or%20set%20up%20SES%20or%20PostShiba%2C%20so%20the%20codes%20can%20reach%20you.&envLink=https%3A%2F%2Fgithub.com%2Fmarclou%2Fmailcheap%23environment-variables)
 
+On [ExtraOrbital](https://extraorbital.dev), `npx extraorbital add mongo redis` and `npx extraorbital add ses --access aws`, then `npx extraorbital deploy`, provide MongoDB, Redis and SES keys of this app's own (see [Sharing the AWS account](#sharing-the-aws-account)), and fill in `.env.example`'s placeholders. QStash (step 5) and `SENDING_ENABLED` (step 6) are still yours to set.
+
 Plan for about an hour, most of it waiting for DNS and for your provider to approve production sending. Self-hosting comes without support: issues are off and setup questions go unanswered.
 
 ### What you need
@@ -179,6 +181,10 @@ Use one AWS region for everything below (the examples use `us-east-1`). An AWS a
 
 4. **Add the variables** and redeploy: `SES_REGION`, `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_AWS_ACCOUNT_ID` (the 12-digit account ID) and `SES_SNS_TOPIC_ARN`. Each account's configuration set publishes its events to that topic.
 5. **Optional: tenant pauses.** SES pauses tenants that send badly. To block the account in MailCheap too, send SES's tenant status and reputation finding events from EventBridge to a second SNS topic, subscribe `https://<your-app>/api/webhooks/ses-tenants` to it, and set `SES_TENANT_SNS_TOPIC_ARN`.
+
+#### Sharing the AWS account
+
+With an AWS account shared with other apps or servers, IAM can keep MailCheap's keys to its share of it. Set `SES_NAME_PREFIX` (put before every tenant and configuration set name, 20 characters at most) and `SES_RESOURCE_TAGS` (`key=value,…`, put on every tenant, identity and configuration set MailCheap creates). Then scope the policy above: the create actions with `aws:RequestTag` conditions on those tags, the other management actions with `aws:ResourceTag` conditions, and `ses:SendEmail` with a `StringLike` on `ses:TenantName` for the prefix. `SendEmail` ignores resource tags, and SES only sends through a tenant the identity and configuration set are associated with. Creating a resource with tags is also authorized as `ses:TagResource`: allow it only when both `aws:RequestTag` and `aws:ResourceTag` are your tags. That allows tagging at creation and refuses tagging a resource that already exists, which would otherwise let the keys claim any untagged resource of the account. Such keys can't send outside a tenant, so sign-in codes and alerts need Resend (or ExtraOrbital's SES API: `SES_API_URL`, `SES_API_KEY`). With `SES_SNS_SUBSCRIBE=true` (the default with `SES_NAME_PREFIX`), the server subscribes `/api/webhooks/ses` to `SES_SNS_TOPIC_ARN` itself at start; the keys need `sns:Subscribe` on it.
 
 Without Resend, sign-in codes and alerts go out through SES from `EMAIL_FROM`, outside every tenant, so its domain has to be verified in the AWS account before your first sign-in: **Identities > Create identity > Domain**, with Easy DKIM. In the sandbox, the addresses you sign in with have to be verified too.
 
