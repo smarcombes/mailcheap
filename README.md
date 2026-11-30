@@ -76,6 +76,28 @@ With your own sending account, you pay your provider for the emails you send: 10
 
 Plan for about an hour, most of it waiting for DNS and for your provider to approve production sending. Self-hosting comes without support: issues are off and setup questions go unanswered.
 
+### Deploy on ExtraOrbital
+
+[ExtraOrbital](https://extraorbital.dev) provisions what MailCheap needs and deploys it, without an AWS or Upstash account of your own:
+
+```bash
+npx extraorbital add mongo redis
+npx extraorbital add ses --access aws
+npx extraorbital deploy
+```
+
+- `mongo` gives `MONGODB_URI`, and `redis` gives Upstash's `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`.
+- `ses --access aws` gives SES keys isolated to this app: `SES_ACCESS_KEY_ID`, `SES_SECRET_ACCESS_KEY`, `SES_REGION`, `SES_AWS_ACCOUNT_ID`, its own `SES_SNS_TOPIC_ARN`, plus `SES_NAME_PREFIX` and `SES_RESOURCE_TAGS`. Those keys only reach tenants and configuration sets named with that prefix and what carries those tags, so MailCheap names and tags everything it creates with them ([`lib/extraorbital.js`](lib/extraorbital.js)). At start, the server subscribes `/api/webhooks/ses` to the topic itself.
+- MailCheap's own emails (sign-in codes, alerts) go through the resource's send API (`SES_API_URL`, `SES_API_KEY`), from `SES_FROM_DOMAIN`. ExtraOrbital sets that domain up (`e.<your domain>`) once a custom domain is attached to the project. Until then, add `RESEND_API_KEY`.
+- The `{TEMPLATES}` in [`.env.example`](.env.example) are filled at deploy:
+  - `APP_URL` is the app's address;
+  - `ADMIN_EMAILS` is your email;
+  - `BETTER_AUTH_SECRET`, `SUPPRESSION_HASH_KEY` and `CRON_SECRET` are random values, made once and kept;
+  - `EMAIL_FROM` is `hello@` the sending domain.
+- Still to set by hand:
+  - `QSTASH_*` (step 5), until ExtraOrbital offers a queue;
+  - `SENDING_ENABLED=true`, when you're ready (step 6).
+
 ### What you need
 
 | Service | For | Cost |
